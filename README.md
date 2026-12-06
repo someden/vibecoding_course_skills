@@ -371,6 +371,8 @@ agents/
   idea-skeptic.md    # скептик списка ИИ-идей (для ai-ideas)
   implementer.md     # исполнитель одной задачи разработки
   task-verifier.md   # независимый тестировщик одной задачи
+scripts/
+  check_skills.py    # проверка метаданных скиллов, путей внутри плагина и манифестов
 AGENTS.md            # правила работы с репозиторием для ИИ-агентов; CLAUDE.md — ссылка @AGENTS.md
 dist/claude-chat/    # standalone-версия ai-ideas для чата claude.ai (ai-ideas.zip + INSTALL.md); локальная сборка, в git не попадает
 ```
