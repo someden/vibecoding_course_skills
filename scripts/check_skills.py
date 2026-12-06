@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Check skill metadata, in-plugin paths and manifests of this repository.
+"""Check skill metadata, in-plugin paths, step references and manifests of this repository.
 
-Standard library only. This is a repository check, not a full YAML or Agent Skills
-validator: loading the plugin in a real client is still checked separately (AGENTS.md).
+Standard library only. With --claude it also runs Claude Code's own checks (needs the
+`claude` CLI): `plugin validate --strict --profile directory` and the token cost from
+`plugin details`. Loading the plugin in a real client is still checked separately (AGENTS.md).
 """
 
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 
@@ -21,6 +23,19 @@ ROLE_FIELDS = {"name", "description", "tools", "model"}
 PATH = re.compile(r"(?<![\w./-])((?:\.\./)+[\w./-]+\.md|references/[\w.-]+\.md)")
 FENCE = re.compile(r"```.*?```", re.S)
 BODY_LIMIT = 12_000
+# «шаг 4», «шаге 3», «шаги 6–7» inside a skill point at its own numbered steps.
+STEP_REF = re.compile(r"(?<![\w-])шаг(?:е|а|у|ом|и|ах|ам)?\s+(\d+)(?:\s*[–-]\s*(\d+))?", re.I)
+STEP_HEAD = re.compile(r"^#{2,4}\s+(\d+)(?:\s*[–-]\s*(\d+))?\.", re.M)
+STEP_ITEM = re.compile(r"^- \[ \] (\d+)\.", re.M)
+# Token cost from `claude plugin details`: always-on is paid in every session of every project
+# with the plugin, on-invoke per skill call. Raise a limit only on purpose (AGENTS.md).
+ALWAYS_ON_LIMIT = 5_500
+ON_INVOKE_LIMIT = 5_500
+# Findings of `claude plugin validate --strict --profile directory` that are known and accepted.
+KNOWN_FINDINGS = {
+    "ICON_MISSING": "no plugin icon; optional",
+    "LICENSE_MISSING": "no LICENSE; the license is the repository author's decision",
+}
 
 errors = []
 warnings = []
@@ -58,6 +73,33 @@ def check_paths(path):
             errors.append(f"{path.relative_to(ROOT)}: path leaves the plugin: {link}")
         elif not target.is_file():
             errors.append(f"{path.relative_to(ROOT)}: missing file {link}")
+
+
+def numbers(matches):
+    found = set()
+    for first, last in matches:
+        found |= set(range(int(first), int(last or first) + 1))
+    return found
+
+
+def check_steps(skill):
+    text = (skill / "SKILL.md").read_text(encoding="utf-8")
+    heads = numbers(STEP_HEAD.findall(text))
+    items = {int(n) for n in STEP_ITEM.findall(text)}
+    if heads and items and heads != items:
+        errors.append(f"{skill.relative_to(ROOT)}/SKILL.md: checklist steps {sorted(items)} "
+                      f"differ from step headings {sorted(heads)}")
+    steps = heads | items
+    if not steps:
+        return
+    for path in [skill / "SKILL.md", *sorted((skill / "references").glob("*.md"))]:
+        prose = FENCE.sub("", path.read_text(encoding="utf-8"))
+        for match in STEP_REF.finditer(prose):
+            missing = sorted(numbers([match.groups()]) - steps)
+            if missing:
+                line = prose[:match.start()].count("\n") + 1
+                errors.append(f"{path.relative_to(ROOT)}:{line}: «{match.group(0)}» points at "
+                              f"missing step {missing}")
 
 
 def check_skill(entry):
@@ -104,6 +146,54 @@ def check_manifests():
         errors.append(f".codex-plugin/plugin.json: skills {codex['skills']!r} is not ./skills/")
 
 
+def claude(*args):
+    result = subprocess.run(["claude", *args], cwd=ROOT, capture_output=True, text=True)
+    return result.stdout
+
+
+def tokens(value):
+    value = value.replace(",", "")
+    return round(float(value[:-1]) * 1000) if value.endswith("k") else int(value)
+
+
+def check_claude():
+    report = json.loads(claude("plugin", "validate", ".", "--strict", "--profile", "directory", "--json"))
+    for content in report.get("contents", []):
+        for kind in ("errors", "warnings"):
+            for finding in content.get(kind, []):
+                message = finding.get("message", "")
+                if kind == "warnings" and message.startswith("CLAUDE.md at the plugin root"):
+                    continue  # the repository's own rules file, not plugin context
+                errors.append(f"plugin validate: {finding.get('path')}: {message}")
+    for finding in report.get("directory", {}).get("findings", []):
+        code, file = finding.get("code"), finding.get("file", "")
+        if code in KNOWN_FINDINGS:
+            warnings.append(f"plugin validate: {code} ({KNOWN_FINDINGS[code]})")
+        elif code == "ARCHIVE_OS_METADATA_FILE" and not subprocess.run(
+                ["git", "ls-files", "--error-unmatch", file], cwd=ROOT, capture_output=True).returncode == 0:
+            continue  # on disk only and ignored by git, so it is not shipped
+        else:
+            errors.append(f"plugin validate: {code}: {file}: {finding.get('message')}")
+
+    name = json.loads((ROOT / ".claude-plugin/plugin.json").read_text())["name"]
+    details = claude("--plugin-dir", str(ROOT), "plugin", "details", name)
+    always = re.search(r"Always-on:\s+~([\d,.]+k?) tok", details)
+    if not always:
+        errors.append("plugin details: no «Always-on» line in the output")
+        return
+    if tokens(always.group(1)) > ALWAYS_ON_LIMIT:
+        errors.append(f"plugin details: always-on ~{always.group(1)} tokens, limit {ALWAYS_ON_LIMIT}")
+    worst = ("", 0)
+    for component, _, on_invoke in re.findall(r"^\s{2}(\S+)\s+~([\d,.]+k?)\s+~([\d,.]+k?)\s*$",
+                                              details, re.M):
+        cost = tokens(on_invoke)
+        worst = max(worst, (component, cost), key=lambda item: item[1])
+        if cost > ON_INVOKE_LIMIT:
+            errors.append(f"plugin details: {component} ~{on_invoke} tokens on invoke, limit {ON_INVOKE_LIMIT}")
+    print(f"tokens: always-on ~{always.group(1)} (limit {ALWAYS_ON_LIMIT}), "
+          f"largest on invoke {worst[0]} ~{worst[1]} (limit {ON_INVOKE_LIMIT})")
+
+
 def main():
     entries = sorted((ROOT / "skills").glob("*/SKILL.md"))
     names, total = [], 0
@@ -117,7 +207,11 @@ def main():
             errors.append(f"{role.relative_to(ROOT)}: name must match the file name")
     for path in sorted((ROOT / "skills").rglob("*.md")) + sorted((ROOT / "agents").glob("*.md")):
         check_paths(path)
+    for entry in entries:
+        check_steps(entry.parent)
     check_manifests()
+    if "--claude" in sys.argv[1:]:
+        check_claude()
 
     for warning in warnings:
         print(f"warning: {warning}")
@@ -125,7 +219,8 @@ def main():
         for error in errors:
             print(f"error: {error}")
         sys.exit(f"FAILED: {len(errors)} errors")
-    print(f"OK: {len(names)} skills, descriptions {total} chars in total, in-plugin paths resolve.")
+    print(f"OK: {len(names)} skills, descriptions {total} chars in total, in-plugin paths "
+          f"and step references resolve.")
 
 
 if __name__ == "__main__":

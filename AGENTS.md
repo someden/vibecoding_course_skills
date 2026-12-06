@@ -62,11 +62,17 @@ Claude Code и Codex; DeepSeek Harness, OpenCode и Cursor подключают 
 
 ## Проверка перед коммитом
 
-- **Репозиторий:** `python3 scripts/check_skills.py` — frontmatter, имена, длина и угловые
+- **Репозиторий:** `python3 scripts/check_skills.py --claude` — frontmatter, имена, длина и угловые
   скобки в `description`, `agents/openai.yaml` у каждого скилла, пути `../…` и `references/…`
-  внутри плагина, версии и источники манифестов. Предупреждает о теле длиннее 12 000 символов.
-- **Claude Code:** `claude plugin validate .` — должно быть «Validation passed». Предупреждения
-  про иконку, `LICENSE` и `CLAUDE.md` в корне известны и не мешают.
+  внутри плагина, ссылки «шаг N» на существующие шаги, версии и источники манифестов.
+  Предупреждает о теле длиннее 12 000 символов. Без `--claude` работает без Claude Code.
+- **Claude Code** (входит в `--claude`): `claude plugin validate . --strict --profile directory`
+  и стоимость из `claude --plugin-dir . plugin details vibecoding-course`. Принятые замечания —
+  `CLAUDE.md` в корне (это правила репозитория), нет иконки, нет `LICENSE` (лицензию выбирает
+  автор) и `.DS_Store`, которого нет в git; любое другое — ошибка.
+- **Потолок токенов:** постоянно — до 5 500 на сессию, при вызове одного скилла — до 5 500
+  (`ALWAYS_ON_LIMIT`, `ON_INVOKE_LIMIT` в скрипте). Скилл упёрся в потолок — сокращай или выноси
+  в `references/`; поднимать потолок — только осознанным решением.
 - **Codex:** отдельной команды проверки плагина нет. Скиллы проверяет валидатор встроенного
   скилла `skill-creator`: `python3 ~/.codex/skills/.system/skill-creator/scripts/quick_validate.py
   skills/<скилл>` (нужен PyYAML). Ожидаемо ругается только на `argument-hint` — поле оставлено
