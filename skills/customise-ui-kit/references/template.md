@@ -2,7 +2,8 @@
      (https://github.com/google-labs-code/design.md).
      Файл пишется в КОРЕНЬ проекта под именем DESIGN.md.
      Точную схему YAML-токенов сверь со спецификацией: npx @google/design.md spec.
-     Готовый файл проверь: npx @google/design.md lint. -->
+     Готовый файл проверь: npx @google/design.md lint.
+     Этот комментарий в DESIGN.md не переноси: файл начинается со строки «---». -->
 
 ---
 name: <название продукта>
@@ -13,14 +14,30 @@ colors:
   primary: "#2563EB"
   secondary: "#F3F4F6"
 typography:
-  heading: "<шрифт заголовков>"
-  body: "<шрифт текста>"
-rounded: "<например 8px>"
-spacing: "<базовый шаг, например 4px>"
+  heading:
+    fontFamily: "<шрифт заголовков>"
+    fontSize: <например 32px>
+    fontWeight: <например 600>
+  body:
+    fontFamily: "<шрифт текста>"
+    fontSize: <например 16px>
+    fontWeight: <например 400>
+rounded:
+  md: <например 8px>
+spacing:
+  base: <базовый шаг, например 4px>
 components:
-  button: "<одна строка: как выглядит основная кнопка>"
-  card: "<одна строка>"
-  input: "<одна строка>"
+  button:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.background}"
+    rounded: "{rounded.md}"
+  card:
+    backgroundColor: "{colors.background}"
+    rounded: "{rounded.md}"
+  input:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+    rounded: "{rounded.md}"
 ---
 
 ## Overview
