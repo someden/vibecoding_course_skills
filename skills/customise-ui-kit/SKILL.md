@@ -117,7 +117,8 @@ https://github.com/google-labs-code/design.md. По ней имя файла —
 проекта** (там его ищут и другие ИИ-инструменты, работающие с форматом). Устройство: YAML-токены
 между `---` (name, description, colors, typography, rounded, spacing, components) + секции прозы
 в фиксированном порядке — Overview, Colors, Typography, Layout, Elevation & Depth, Shapes,
-Components, Do's and Don'ts. Каркас — в `references/template.md`; точную схему токенов сверь
+Motion & Micro-interaction, Voice & Content Strategy, Components, Do's and Don'ts. Motion
+и Voice — только если человек решил что-то про анимацию или тон текстов. Каркас — в `references/template.md`; точную схему токенов сверь
 со спецификацией (`npx @google/design.md spec` или репозиторий).
 
 Каждое значение — с пометкой «откуда» (тема такая-то / сайт-образец / «уже было в проекте»)
@@ -147,7 +148,7 @@ Components, Do's and Don'ts. Каркас — в `references/template.md`; то�
 
 > Паспорт внешности готов → `DESIGN.md` в корне проекта, тема применена. Теперь каждый новый экран ИИ
 > собирает из компонентов UI-кита по этому файлу. Передумаешь про вид — запусти `/customise-ui-kit`
-> ещё раз с новой темой или образцами. Дальше по курсу — `/build-screens`: он соберёт экраны по
+> ещё раз с новой темой или образцами. Дальше — `/build-screens`: он соберёт экраны по
 > карте потоков (`docs/spec/04-user-flows.md`) на заглушках, ещё до бэкенда.
 
 ## Правила сжатия вывода
